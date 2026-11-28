@@ -143,7 +143,7 @@
         const COUNTIES = [
             { id: 'lebanon', name: 'Lebanon', cadUrl: 'https://www.lcdes.org/monitor.html', scaled: true, feedId: 1456, feedTitle: 'Fire' },
             { id: 'dauphin', name: 'Dauphin', cadUrl: 'https://dpswebcad.dauphincounty.gov/webcad/', feedId: 27956, feedTitle: 'Fire & EMS Dispatch' },
-            { id: 'lancaster', name: 'Lancaster', cadUrl: 'https://www.lcwc911.us/live-incident-list', feedId: 44533, feedTitle: 'Fire & EMS' },
+            { id: 'lancaster', name: 'Lancaster', cadUrl: 'https://www.lcwc911.us/live-incident-list', externalOnly: true, feedId: 44533, feedTitle: 'Fire & EMS' },
             { id: 'berks', name: 'Berks', feedId: 47700, feedTitle: 'Fire & EMS Dispatch' },
         ];
 
@@ -358,7 +358,7 @@
                                 <div className="bg-slate-900 text-slate-400 text-xs px-3 py-2 flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 flex-shrink-0">
                                     <div className="flex items-center gap-2">
                                         <span className="font-bold">LIVE CAD - {county.name.toUpperCase()} CO.</span>
-                                        {county.cadUrl &&
+                                        {county.cadUrl && !county.externalOnly &&
                                         <button 
                                             onClick={() => setCadRefreshKey(prev => prev + 1)}
                                             className="text-slate-400 hover:text-emerald-400 transition-colors p-1"
@@ -379,7 +379,12 @@
                                     </div>
                                 </div>
                                 <div className="flex-1 bg-slate-100 overflow-hidden relative">
-                                    {county.cadUrl ? <iframe
+                                    {county.externalOnly ? <div className="p-4 text-sm text-slate-700">
+                                        <p>Lancaster County's incident list cannot be displayed here. Open it on the county's website instead.</p>
+                                        <a href={county.cadUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-3 font-bold text-blue-700 underline">
+                                            Open Lancaster incident list {React.cloneElement(Icons.ExternalLink, { size: 12 })}
+                                        </a>
+                                    </div> : county.cadUrl ? <iframe
                                         key={`${cadView}-${cadRefreshKey}`}
                                         src={county.cadUrl}
                                         title={`${county.name} County live incident list`}
