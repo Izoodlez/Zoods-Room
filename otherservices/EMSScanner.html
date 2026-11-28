@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Real-time emergency dashboard for Lebanon and Dauphin counties. Monitoring weather, traffic, and public safety frequencies.">
+    <meta name="description" content="Emergency dashboard for Lebanon, Dauphin, Lancaster, and Berks counties, with live incident lists and scanner feeds.">
     <meta property="og:title" content="EMS/Fire Dashboard">
     <meta property="og:description" content="Real-time emergency dashboard including live CAD, radar, and scanner feeds.">
     <title>EMS/Fire Dashboard</title>
@@ -94,7 +94,7 @@
     <div id="root" class="h-screen w-screen overflow-hidden"></div>
 
     <script type="text/babel">
-        const { useState, useEffect, useRef } = React;
+        const { useState, useEffect } = React;
 
         // --- ICONS ---
         const Icon = ({ path, size = 20, className = "" }) => (
@@ -140,6 +140,13 @@
             }
         };
 
+        const COUNTIES = [
+            { id: 'lebanon', name: 'Lebanon', cadUrl: 'https://www.lcdes.org/monitor.html', scaled: true, feedId: 1456, feedTitle: 'Fire' },
+            { id: 'dauphin', name: 'Dauphin', cadUrl: 'https://dpswebcad.dauphincounty.gov/webcad/', feedId: 27956, feedTitle: 'Fire & EMS Dispatch' },
+            { id: 'lancaster', name: 'Lancaster', cadUrl: 'https://www.lcwc911.us/live-incident-list', feedId: 44533, feedTitle: 'Fire & EMS' },
+            { id: 'berks', name: 'Berks', feedId: 47700, feedTitle: 'Fire & EMS Dispatch' },
+        ];
+
         // --- COMPONENTS ---
 
         const WeatherTicker = () => {
@@ -171,77 +178,22 @@
             );
         };
 
-        const AudioPlayer = ({ title, streamId }) => {
-            const [isPlaying, setIsPlaying] = useState(false);
-            const [volume, setVolume] = useState(1);
-            const audioRef = useRef(null);
-
-            const togglePlay = () => {
-                if(!audioRef.current) return;
-                if(isPlaying) {
-                    audioRef.current.pause();
-                    setIsPlaying(false);
-                } else {
-                    audioRef.current.play()
-                        .then(() => setIsPlaying(true))
-                        .catch(e => {
-                            console.error("Audio play error:", e);
-                            setIsPlaying(false);
-                        });
-                }
-            };
-
-            const handleVolumeChange = (e) => {
-                const newVol = parseFloat(e.target.value);
-                setVolume(newVol);
-                if(audioRef.current) {
-                    audioRef.current.volume = newVol;
-                }
-            };
-
-            return (
-                <div className="bg-slate-800 rounded-xl border border-slate-700 p-3 flex flex-col justify-between shadow-lg relative overflow-hidden group min-h-[140px]">
-                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                    
-                    <audio 
-                        ref={audioRef} 
-                        src={`https://broadcastify.cdnstream1.com/${streamId}`} 
-                        preload="none"
-                    />
-
-                    <div className="text-center w-full mb-1">
-                        <h3 className="font-bold text-slate-200 text-xs truncate">{title}</h3>
-                        <p className="text-[9px] text-slate-400 uppercase tracking-widest mt-0.5">{isPlaying ? "Receiving Feed" : "Feed Offline"}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2 w-full px-1 mb-2">
-                         <div className={`text-slate-500 transition-colors ${isPlaying ? 'text-emerald-400' : ''}`}>
-                            {React.cloneElement(Icons.Volume2, { size: 16 })}
-                        </div>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="1" 
-                            step="0.05" 
-                            value={volume}
-                            onChange={handleVolumeChange}
-                            className="w-full h-1.5 bg-slate-600 rounded-lg appearance-none cursor-pointer accent-emerald-500 hover:accent-emerald-400"
-                        />
-                    </div>
-
-                    <button 
-                        onClick={togglePlay}
-                        className={`w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                            isPlaying 
-                            ? 'bg-slate-700 text-red-400 border border-slate-600 hover:bg-slate-600' 
-                            : 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-lg shadow-emerald-900/20'
-                        }`}
-                    >
-                        {isPlaying ? <>{Icons.Pause} Stop</> : <>{Icons.Play} Listen</>}
-                    </button>
+        const AudioPlayer = ({ county }) => (
+            <div className="bg-slate-800 rounded-xl border border-slate-700 p-3 flex flex-col gap-3 shadow-lg">
+                <div>
+                    <h3 className="font-bold text-slate-200 text-sm">{county.name} County</h3>
+                    <p className="text-xs text-slate-400">{county.feedTitle}</p>
                 </div>
-            );
-        };
+                <a
+                    href={`https://www.broadcastify.com/listen/feed/${county.feedId}/web`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-auto w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
+                >
+                    {Icons.Play} Listen on Broadcastify {React.cloneElement(Icons.ExternalLink, { size: 12 })}
+                </a>
+            </div>
+        );
 
         const ReferenceModal = ({ onClose }) => (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={onClose}>
@@ -304,13 +256,14 @@
         };
 
         const MainApp = () => {
-            const [view, setView] = useState('windy');
+            const [view, setView] = useState(null);
             const [cadView, setCadView] = useState('lebanon');
             const [location, setLocation] = useState('Lebanon, PA');
             const [searchVal, setSearchVal] = useState('');
             const [showRef, setShowRef] = useState(false);
             const [showNote, setShowNote] = useState(false);
             const [cadRefreshKey, setCadRefreshKey] = useState(0);
+            const county = COUNTIES.find(item => item.id === cadView);
 
             const handleSearch = (e) => {
                 e.preventDefault();
@@ -318,7 +271,7 @@
             };
 
             return (
-                <div className="h-full w-full flex flex-col bg-slate-950 overflow-hidden">
+                <div className="h-full w-full flex flex-col bg-slate-950 overflow-y-auto">
                     <WeatherTicker />
 
                     {/* Header Controls */}
@@ -329,7 +282,7 @@
                             <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-start">
                                 <div className="flex items-center gap-2">
                                     <div className="w-10 h-10 bg-slate-800 rounded-xl flex items-center justify-center border border-slate-700 text-emerald-500 shadow-inner">
-                                        {view === 'windy' ? Icons.CloudRain : Icons.Map}
+                                        {Icons.CloudRain}
                                     </div>
                                     <div className="flex flex-col">
                                         <h1 className="font-bold text-slate-100 text-sm tracking-wide">EMS SCANNER</h1>
@@ -338,14 +291,14 @@
                                 </div>
                                 
                                 <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
-                                    <button onClick={() => setView('windy')} className={`px-4 py-1.5 rounded-md text-xs font-bold transition-colors ${view === 'windy' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>Radar</button>
-                                    <button onClick={() => setView('google')} className={`px-4 py-1.5 rounded-md text-xs font-bold transition-colors ${view === 'google' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>Map</button>
+                                    <button onClick={() => setView(view === 'windy' ? null : 'windy')} aria-pressed={view === 'windy'} className={`px-3 py-2 rounded-md text-xs font-bold transition-colors ${view === 'windy' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-300'}`}>Radar</button>
+                                    <button onClick={() => setView(view === 'google' ? null : 'google')} aria-pressed={view === 'google'} className={`px-3 py-2 rounded-md text-xs font-bold transition-colors ${view === 'google' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-300'}`}>Map</button>
                                 </div>
                             </div>
 
                             {/* Right: Search & Tools */}
                             <div className="flex items-center gap-2 w-full md:w-auto">
-                                <form onSubmit={handleSearch} className={`relative group transition-all duration-300 flex-1 ${view === 'google' ? 'opacity-100' : 'opacity-0 pointer-events-none w-0 overflow-hidden'}`}>
+                                {view === 'google' && <form onSubmit={handleSearch} className="relative group flex-1">
                                     <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
                                         {React.cloneElement(Icons.Search, { size: 14 })}
                                     </div>
@@ -356,7 +309,7 @@
                                         value={searchVal}
                                         onChange={e => setSearchVal(e.target.value)}
                                     />
-                                </form>
+                                </form>}
 
                                 <div className="h-8 w-px bg-slate-800 mx-2 hidden md:block"></div>
 
@@ -371,13 +324,14 @@
                     </div>
 
                     {/* Content Grid */}
-                    <div className="flex-1 px-4 pb-4 flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
+                    <div className="flex-1 px-4 pb-4 flex flex-col lg:flex-row gap-4 min-h-0">
                         
                         {/* LEFT PANE: Map/Radar (Fills remaining height) */}
-                        <div className="w-full lg:w-7/12 flex-grow bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl relative">
+                        {view && <div className="w-full lg:w-7/12 h-64 lg:h-auto lg:min-h-[500px] shrink-0 bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl relative">
                              {view === 'windy' && (
                                 <iframe 
                                     className="w-full h-full"
+                                    title="Weather radar"
                                     src="https://embed.windy.com/embed2.html?lat=40.340&lon=-76.411&detailLat=40.340&detailLon=-76.411&width=650&height=450&zoom=10&level=surface&overlay=radar&product=radar&menu=&message=&marker=&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=default&metricTemp=default&radarRange=-1"
                                     frameBorder="0"
                                     loading="lazy"
@@ -386,6 +340,7 @@
                             {view === 'google' && (
                                 <iframe 
                                     className="w-full h-full"
+                                    title="Location map"
                                     src={`https://maps.google.com/maps?q=${encodeURIComponent(location)}&t=&z=13&ie=UTF8&iwloc=&output=embed`}
                                     frameBorder="0"
                                     loading="lazy"
@@ -393,48 +348,49 @@
                                     referrerPolicy="no-referrer-when-downgrade"
                                 ></iframe>
                             )}
-                        </div>
+                        </div>}
 
                         {/* RIGHT PANE: CAD & Audio */}
-                        <div className="w-full lg:w-5/12 flex flex-col gap-4 h-full min-h-0">
+                        <div className={`w-full ${view ? 'lg:w-5/12' : ''} flex flex-col gap-4 min-h-0`}>
                             
                             {/* CAD Monitor Box (Fills remaining height) */}
-                            <div className="flex-1 bg-white rounded-2xl overflow-hidden border border-slate-700 shadow-xl flex flex-col">
-                                <div className="bg-slate-900 text-slate-400 text-[10px] px-2 py-1 flex justify-between items-center border-b border-slate-800 flex-shrink-0">
+                            <div className="flex-1 min-h-[500px] bg-white rounded-2xl overflow-hidden border border-slate-700 shadow-xl flex flex-col">
+                                <div className="bg-slate-900 text-slate-400 text-xs px-3 py-2 flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 flex-shrink-0">
                                     <div className="flex items-center gap-2">
-                                        <span className="font-bold">LIVE CAD - {cadView === 'lebanon' ? 'LEBANON CO.' : 'DAUPHIN CO.'}</span>
+                                        <span className="font-bold">LIVE CAD - {county.name.toUpperCase()} CO.</span>
+                                        {county.cadUrl &&
                                         <button 
                                             onClick={() => setCadRefreshKey(prev => prev + 1)}
-                                            className="text-slate-400 hover:text-emerald-400 transition-colors"
+                                            className="text-slate-400 hover:text-emerald-400 transition-colors p-1"
                                             title="Refresh Feed"
+                                            aria-label="Refresh incident list"
                                         >
                                             {React.cloneElement(Icons.RefreshCw, { size: 12 })}
-                                        </button>
+                                        </button>}
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-700">
-                                            <button onClick={() => setCadView('lebanon')} className={`px-3 py-1 rounded-md text-[9px] font-bold transition-colors ${cadView === 'lebanon' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>Lebanon</button>
-                                            <button onClick={() => setCadView('dauphin')} className={`px-3 py-1 rounded-md text-[9px] font-bold transition-colors ${cadView === 'dauphin' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>Dauphin</button>
-                                        </div>
-                                        <a href={cadView === 'lebanon' ? 'https://www.lcdes.org/monitor.html' : 'https://dpswebcad.dauphincounty.gov/webcad/'} target="_blank" rel="noopener noreferrer" className="hover:text-white flex items-center gap-1">
-                                            Open External {React.cloneElement(Icons.ExternalLink, { size: 10 })}
-                                        </a>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <label htmlFor="cad-county" className="sr-only">County incident list</label>
+                                        <select id="cad-county" value={cadView} onChange={e => setCadView(e.target.value)} className="bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 py-2">
+                                            {COUNTIES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                                        </select>
+                                        {county.cadUrl && <a href={county.cadUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white flex items-center gap-1 py-2">
+                                            Open external {React.cloneElement(Icons.ExternalLink, { size: 10 })}
+                                        </a>}
                                     </div>
                                 </div>
                                 <div className="flex-1 bg-slate-100 overflow-hidden relative">
-                                    <iframe
+                                    {county.cadUrl ? <iframe
                                         key={`${cadView}-${cadRefreshKey}`}
-                                        src={cadView === 'lebanon' ? 'https://www.lcdes.org/monitor.html' : 'https://dpswebcad.dauphincounty.gov/webcad/'}
-                                        className={cadView === 'lebanon' ? 'iframe-scaler' : 'w-full h-full'}
+                                        src={county.cadUrl}
+                                        title={`${county.name} County live incident list`}
+                                        className={county.scaled ? 'iframe-scaler' : 'w-full h-full'}
                                         loading="lazy"
-                                    />
+                                    /> : <p className="p-4 text-sm text-slate-700">A public Berks County incident list is not available here. The scanner feed is available below.</p>}
                                 </div>
                             </div>
 
-                            {/* Audio Players - Fixed Height */}
-                            <div className="grid grid-cols-2 gap-4 h-auto shrink-0">
-                                <AudioPlayer title="Lebanon Co. Safety" streamId="1456" />
-                                <AudioPlayer title="Dauphin Co. Safety" streamId="27956" />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
+                                {COUNTIES.map(item => <AudioPlayer key={item.id} county={item} />)}
                             </div>
                         </div>
                     </div>
